@@ -1,0 +1,74 @@
+---
+- name: Deploy and configure vsftpd FTP server
+  hosts: ubuntu
+  become: yes
+
+  vars_files:
+  - vars/linuxsecrets.yml
+
+  tasks:
+    - name: Install vsftpd
+      apt:
+        name: vsftpd
+        state: present
+        update_cache: yes
+
+    - name: Configure vsftpd for anonymous access and uploads
+      copy:
+        dest: /etc/vsftpd.conf
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          listen=YES
+          listen_ipv6=NO
+
+          anonymous_enable=YES
+          anon_upload_enable=NO
+          anon_mkdir_write_enable=NO
+
+          local_enable=YES
+          write_enable=YES
+
+          dirmessage_enable=YES
+          use_localtime=YES
+          xferlog_enable=YES
+          connect_from_port_20=YES
+
+          secure_chroot_dir=/var/run/vsftpd/empty
+          pam_service_name=vsftpd
+
+      notify: Restart vsftpd
+
+    - name: Ensure FTP root directory exists
+      file:
+        path: /srv/ftp
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Create README.txt with read-only permissions
+      copy:
+        dest: /srv/ftp/README.txt
+        content: |
+          Welcome to the FTP server.
+
+          Anonymous access is enabled.
+          Uploads are restricted.
+        owner: root
+        group: root
+        mode: '0444'
+
+    - name: Ensure vsftpd is enabled and running
+      service:
+        name: vsftpd
+        state: started
+        enabled: yes
+
+  handlers:
+    - name: Restart vsftpd
+      service:
+        name: vsftpd
+        state: restarted
+

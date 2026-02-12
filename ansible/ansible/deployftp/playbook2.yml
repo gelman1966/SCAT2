@@ -1,0 +1,16 @@
+---
+- name: Deploy and configure vsftpd FTP server
+  hosts: linux
+  become: true
+
+  vars_files:
+    - vars/main.yml
+    - vault.yml
+
+  tasks:
+    - name: Import main task list
+      ansible.builtin.import_tasks: tasks/main.yml
+
+  handlers:
+    - name: Import handler task list
+      ansible.builtin.import_tasks: handlers/main.yml

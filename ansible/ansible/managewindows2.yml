@@ -1,0 +1,39 @@
+---
+- name: Manage Windows system configuration
+  hosts: windows
+  vars_files:
+    - vars/windowssecrets.yml
+  become: yes                # Enable privilege escalation
+  become_method: runas       # Use Windows runas to elevate
+  become_user: SYSTEM        # SYSTEM account, or Administrator
+  tasks:
+    - name: Enable full admin token for WinRM (UAC remote filtering fix)
+      win_regedit:
+        path: 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+        name: LocalAccountTokenFilterPolicy
+        data: 1
+        type: dword
+
+    - name: Install winfetch and 7-zip through Chocolatey
+      win_chocolatey:
+        state: present
+        name:
+          - winfetch
+          - 7zip
+
+    - name: Ensure C:\tools directory exists
+      win_file:
+        path: 'C:\tools'
+        state: directory
+
+    - name: Ensure Windows Firewall service is running
+      win_service:
+        name: MpsSvc
+        state: started
+        start_mode: auto
+
+    - name: Restart print spooler service
+      win_service:
+        name: spooler
+        state: restarted
+

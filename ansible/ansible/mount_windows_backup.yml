@@ -1,0 +1,27 @@
+---
+- name: Mount Windows backup share on Fedora
+  hosts: fedora
+  become: yes
+  vars_files:
+    - vars/linuxsecrets.yml
+
+  tasks:
+    - name: Install CIFS utilities
+      dnf:
+        name: cifs-utils
+        state: present
+
+    - name: Create /backup mount point
+      file:
+        path: /backup
+        state: directory
+        mode: '0755'
+
+    - name: Mount Windows backup share
+      mount:
+        path: /backup
+        src: "//10.0.0.190/Backups"
+        fstype: cifs
+        opts: "username={{ windows_username }},password={{ windows_password }},rw,iocharset=utf8"
+        state: mounted
+

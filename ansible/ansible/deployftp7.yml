@@ -1,0 +1,60 @@
+---
+- name: Deploy enhanced FTP server
+  hosts: ubuntu
+  become: true
+
+  # Load vault file
+  vars_files:
+    - vars/linuxsecrets.yml
+
+  tasks:
+
+    # -----------------------------
+    # Install required packages
+    # -----------------------------
+    - name: Install required packages
+      package:
+        name: vsftpd
+        state: present
+
+    # -----------------------------
+    # Enable anonymous FTP (decision construct)
+    # -----------------------------
+    - name: Enable anonymous FTP access
+      lineinfile:
+        path: /etc/vsftpd.conf
+        regexp: '^anonymous_enable='
+        line: 'anonymous_enable=YES'
+      when: ftp_allow_anonymous
+      notify: restart vsftpd
+
+    # -----------------------------
+    # Create FTP users
+    # -----------------------------
+    - name: Create FTP users
+      user:
+        name: "{{ item.name }}"
+        password: "{{ item.password | password_hash('sha512') }}"
+        state: present
+        shell: /usr/sbin/nologin
+      loop: "{{ ftp_users }}"
+
+    # -----------------------------
+    # Create user directories (nested loop)
+    # -----------------------------
+    - name: Create user directories
+      file:
+        path: "/srv/ftp/{{ item.0.name }}/{{ item.1 }}"
+        state: directory
+        owner: "{{ item.0.name }}"
+        mode: '0755'
+      with_subelements:
+        - "{{ ftp_users }}"
+        - dirs
+
+  handlers:
+    - name: restart vsftpd
+      service:
+        name: vsftpd
+        state: restarted
+

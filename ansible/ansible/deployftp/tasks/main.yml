@@ -1,0 +1,86 @@
+# OS-specific package installation
+- block:
+    - name: Install vsftpd on Debian-based systems
+      apt:
+        name: vsftpd
+        state: present
+        update_cache: yes
+  when: ansible_facts['os_family'] == "Debian"
+
+- block:
+    - name: Install vsftpd on RedHat-based systems
+      yum:
+        name: vsftpd
+        state: present
+  when: ansible_facts['os_family'] == "RedHat"
+
+# vsftpd configuration
+- name: Configure vsftpd
+  copy:
+    dest: /etc/vsftpd.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      listen=YES
+      listen_ipv6=NO
+
+      anonymous_enable=YES
+      anon_upload_enable=NO
+      anon_mkdir_write_enable=NO
+
+      local_enable=YES
+      write_enable=YES
+      local_root=/srv/ftp
+
+      chroot_local_user=YES
+      allow_writeable_chroot=YES
+
+      secure_chroot_dir=/var/run/vsftpd/empty
+      pam_service_name=vsftpd
+  notify: Restart vsftpd
+
+# Filesystem setup
+- name: Ensure FTP root directory exists
+  file:
+    path: /srv/ftp
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Create FTP text files (loop example)
+  copy:
+    dest: "/srv/ftp/{{ item }}"
+    owner: root
+    group: root
+    mode: '0444'
+    content: |
+      This is {{ item }}.
+      Anonymous access is read-only.
+  loop: "{{ ftp_files }}"
+
+# Service management
+- name: Ensure vsftpd is enabled and running
+  service:
+    name: vsftpd
+    state: started
+    enabled: yes
+
+# Port check (non-fatal)
+- name: Check if vsftpd is listening on port 21
+  shell: ss -lnt | grep ':21 '
+  register: ftp_port_check
+  changed_when: false
+  failed_when: false
+
+- name: Report FTP port status
+  debug:
+    msg: "FTP port 21 is {{ 'LISTENING' if ftp_port_check.rc == 0 else 'NOT LISTENING' }}"
+
+# ignore_errors example
+- name: Remove legacy vsftpd backup config if present
+  file:
+    path: /etc/vsftpd.conf.bak
+    state: absent
+  ignore_errors: yes

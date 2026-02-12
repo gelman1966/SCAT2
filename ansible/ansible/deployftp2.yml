@@ -1,0 +1,132 @@
+- name: Deploy and configure vsftpd FTP server
+  hosts: linux
+  become: yes
+
+  vars_files:
+    - vars/linuxsecrets.yml
+
+  vars:
+    ftp_files:
+      - README.txt
+      - WELCOME.txt
+
+  tasks:
+
+    # --------------------------------------------------
+    # Block with OS-specific configuration
+    # --------------------------------------------------
+    - block:
+
+        - name: Install vsftpd on Debian-based systems
+          apt:
+            name: vsftpd
+            state: present
+            update_cache: yes
+
+      when: ansible_facts['os_family'] == "Debian"
+
+      rescue:
+        - name: Log failure on Debian install
+          debug:
+            msg: "vsftpd install failed on Debian system"
+
+      always:
+        - name: Debian block executed
+          debug:
+            msg: "Debian block complete"
+
+    - block:
+
+        - name: Install vsftpd on RedHat-based systems
+          yum:
+            name: vsftpd
+            state: present
+
+      when: ansible_facts['os_family'] == "RedHat"
+
+    # --------------------------------------------------
+    # Configuration file (with handler)
+    # --------------------------------------------------
+    - name: Configure vsftpd
+      copy:
+        dest: /etc/vsftpd.conf
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          listen=YES
+          listen_ipv6=NO
+
+          anonymous_enable=YES
+          anon_upload_enable=NO
+          anon_mkdir_write_enable=NO
+
+          local_enable=YES
+          write_enable=YES
+          local_root=/srv/ftp
+
+          chroot_local_user=YES
+          allow_writeable_chroot=YES
+
+          secure_chroot_dir=/var/run/vsftpd/empty
+          pam_service_name=vsftpd
+      notify: Restart vsftpd
+
+    # --------------------------------------------------
+    # Creates (idempotency control)
+    # --------------------------------------------------
+    - name: Ensure FTP root directory exists
+      file:
+        path: /srv/ftp
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    # --------------------------------------------------
+    # Iterative loop
+    # --------------------------------------------------
+    - name: Create FTP text files (loop example)
+      copy:
+        dest: "/srv/ftp/{{ item }}"
+        owner: root
+        group: root
+        mode: '0444'
+        content: |
+          This file is {{ item }}
+          Anonymous access is read-only.
+      loop: "{{ ftp_files }}"
+
+    # --------------------------------------------------
+    # Jinja expression with changed_when
+    # --------------------------------------------------
+    - name: Check if vsftpd is listening on port 21
+      shell: ss -lnt | grep ':21 '
+      register: ftp_port_check
+      changed_when: false
+      failed_when: ftp_port_check.rc != 0
+
+    # --------------------------------------------------
+    # ignore_errors example
+    # --------------------------------------------------
+    - name: Attempt to remove legacy FTP config if present
+      file:
+        path: /etc/vsftpd.conf.bak
+        state: absent
+      ignore_errors: yes
+
+    # --------------------------------------------------
+    # Ensure service is enabled and running
+    # --------------------------------------------------
+    - name: Ensure vsftpd is enabled and running
+      service:
+        name: vsftpd
+        state: started
+        enabled: yes
+
+  handlers:
+    - name: Restart vsftpd
+      service:
+        name: vsftpd
+        state: restarted
+

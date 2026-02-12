@@ -1,0 +1,14 @@
+---
+- name: Install btop on all Linux hosts
+  hosts: linux
+  become: yes
+
+  vars_files:
+  - vars/linuxsecrets.yml
+
+  tasks:
+    - name: Install btop on any Linux
+      ansible.builtin.package:
+        name: btop
+        state: present
+

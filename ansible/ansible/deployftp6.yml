@@ -1,0 +1,56 @@
+---
+- name: Deploy enhanced FTP server
+  hosts: ubuntu
+  become: true
+
+  vars:
+    ftp_allow_anonymous: true
+    packages:
+      - vsftpd
+    ftp_users:
+      - name: alice
+        dirs: [uploads, downloads]
+      - name: bob
+        dirs: [uploads]
+
+  tasks:
+
+    # -----------------------------
+    # Install required packages (inline macro replacement)
+    # -----------------------------
+    - name: Install required packages
+      package:
+        name: "{{ item }}"
+        state: present
+      loop: "{{ packages }}"
+
+    # -----------------------------
+    # Enable anonymous FTP (decision construct)
+    # -----------------------------
+    - name: Enable anonymous FTP access
+      lineinfile:
+        path: /etc/vsftpd.conf
+        regexp: '^anonymous_enable='
+        line: 'anonymous_enable=YES'
+      when: ftp_allow_anonymous
+      notify: restart vsftpd
+
+    # -----------------------------
+    # Create user directories (nested iterative loop)
+    # -----------------------------
+    - name: Create user directories
+      file:
+        path: "/srv/ftp/{{ item.0.name }}/{{ item.1 }}"
+        state: directory
+        owner: "{{ item.0.name }}"
+        mode: '0755'
+      with_subelements:
+        - "{{ ftp_users }}"
+        - dirs
+
+  handlers:
+    - name: restart vsftpd
+      service:
+        name: vsftpd
+        state: restarted
+
